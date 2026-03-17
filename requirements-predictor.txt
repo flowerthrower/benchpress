@@ -1,0 +1,4 @@
+# Predictor's current dependency metadata is not solvable in one resolver pass
+# because its pytket and qiskit-ibm-transpiler requirements conflict transitively.
+# Use ./install_predictor.sh instead of installing this file directly.
+git+https://github.com/1ucian0/pytest-benchmark.git@timeout-skiplist/forkserver/decorator

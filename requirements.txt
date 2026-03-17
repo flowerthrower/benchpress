@@ -1,4 +1,6 @@
+numpy
 pytest
 pytest-memray
+scipy
 wrapt_timeout_decorator
 packaging>=20

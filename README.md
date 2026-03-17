@@ -23,6 +23,7 @@ Benchpress currently supports the following SDKs:
 - **BQSKit** (https://github.com/BQSKit/bqskit)
 - **Braket** (https://github.com/amazon-braket/amazon-braket-sdk-python)
 - **Cirq** (https://github.com/quantumlib/Cirq)
+- **Predictor** (https://github.com/munich-quantum-toolkit/predictor)
 - **Qiskit** (https://github.com/Qiskit/qiskit)
 - **Qiskit IBM transpiler** (https://github.com/Qiskit/qiskit-ibm-transpiler)
 - **pyqpanda3** (https://pypi.org/project/pyqpanda3/)
@@ -35,7 +36,54 @@ Running Benchpress is resource intensive.  Although the exact requirements depen
 
 ## Installation
 
-Benchpress itself requires no installation.  However running it requires the tools in `requirements.txt`.  In addition, running each of the frameworks has its own dependencies in the corresponding `*-requirements.txt` file
+Benchpress can still be run directly from the checkout, but the repository now also includes a `pyproject.toml` so it works cleanly with `uv`.
+
+### Using `uv`
+
+Create the environment and install the base tooling:
+
+```bash
+uv sync
+```
+
+Then install the SDK-specific dependencies you want to benchmark:
+
+```bash
+uv sync --extra qiskit
+uv sync --extra tket
+uv sync --extra braket
+uv sync --extra bqskit
+uv sync --extra cirq
+uv sync --extra qpanda
+uv sync --extra qiskit-transpiler-service
+```
+
+For Staq, install the system package first, then sync the Python extra:
+
+```bash
+brew install staq
+uv sync --extra staq
+```
+
+### Predictor
+
+Predictor currently cannot be installed through a single `uv sync` solve because
+its upstream dependency metadata is internally conflicting. Install the Benchpress
+base environment first, then bootstrap Predictor separately:
+
+```bash
+./install_predictor.sh
+```
+
+### Using `pip`
+
+If you prefer plain `pip`, install the project plus one of the optional extras:
+
+```bash
+python -m pip install -e ".[qiskit]"
+```
+
+The previous requirements-based workflow also still works. The base tools are in `requirements.txt`, and each SDK keeps its own dependency list in the corresponding `requirements-*.txt` file.
 
 ### [pre-running] Create a skiplist
 

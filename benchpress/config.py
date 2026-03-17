@@ -95,6 +95,7 @@ class BenchpressConfig:
             "tket",
             "bqskit",
             "qiskit-ibm-transpiler",
+            "predictor",
             "staq",
             "qpanda",
         ]:

@@ -1,0 +1,79 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "benchpress"
+version = "0.1.0"
+description = "Quantum software benchmarking suite"
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+license = { file = "LICENSE.txt" }
+authors = [{ name = "IBM" }]
+dependencies = [
+    "numpy",
+    "packaging>=20",
+    "pytest",
+    "pytest-memray",
+    "scipy",
+    "wrapt_timeout_decorator",
+]
+
+[project.optional-dependencies]
+bqskit = [
+    "bqskit",
+    "qiskit-ibm-runtime",
+    "pytest-benchmark @ git+https://github.com/1ucian0/pytest-benchmark.git@timeout-skiplist/forkserver/decorator",
+]
+braket = [
+    "amazon-braket-sdk",
+    "qiskit_braket_provider",
+    "pytest-benchmark @ git+https://github.com/1ucian0/pytest-benchmark.git@timeout-skiplist/forkserver/decorator",
+]
+cirq = [
+    "cirq",
+    "ply",
+    "pytest-benchmark @ git+https://github.com/1ucian0/pytest-benchmark.git@timeout-skiplist/forkserver/decorator",
+]
+qpanda = [
+    "pyqpanda3",
+    "pytest-benchmark @ git+https://github.com/1ucian0/pytest-benchmark.git@timeout-skiplist/forkserver/decorator",
+]
+qiskit = [
+    "qiskit>=1.3.0rc1",
+    "qiskit-ibm-runtime",
+    "pytest-benchmark @ git+https://github.com/1ucian0/pytest-benchmark.git@timeout-skiplist/forkserver/decorator",
+]
+predictor = [
+    "pytest-benchmark @ git+https://github.com/1ucian0/pytest-benchmark.git@timeout-skiplist/forkserver/decorator",
+]
+qiskit-transpiler-service = [
+    "qiskit-ibm-runtime",
+    "qiskit-ibm-transpiler",
+    "pytest-benchmark @ git+https://github.com/1ucian0/pytest-benchmark.git@timeout-skiplist/forkserver/decorator",
+]
+staq = [
+    "pystaq @ git+https://github.com/softwareQinc/staq",
+    "qiskit>=1.3.0rc1",
+    "qiskit-ibm-runtime",
+    "pytest-benchmark @ git+https://github.com/1ucian0/pytest-benchmark.git@timeout-skiplist/forkserver/decorator",
+]
+tket = [
+    "pytket",
+    "pytket-qiskit",
+    "pytest-benchmark @ git+https://github.com/1ucian0/pytest-benchmark.git@timeout-skiplist/forkserver/decorator",
+]
+
+[tool.pytest.ini_options]
+addopts = "-v -rs -p no:warnings --benchmark-min-rounds=1"
+log_cli = true
+log_cli_level = "ERROR"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["benchpress*"]
+
+[tool.setuptools.package-data]
+benchpress = ["qasm/**/*", "hamiltonian/**/*", "pytest.ini"]
