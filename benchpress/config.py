@@ -57,7 +57,19 @@ class BenchpressConfig:
         for sec in self.config_parser.sections():
             self.options[sec] = {}
             for item in list(self.config_parser.items(sec)):
-                self.options[sec][item[0]] = literal_eval(item[1])
+                raw_value = item[1]
+                try:
+                    value = literal_eval(raw_value)
+                except (ValueError, SyntaxError):
+                    if raw_value in self.options[sec]:
+                        value = self.options[sec][raw_value]
+                    elif sec != "general" and raw_value in self.options.get(
+                        "general", {}
+                    ):
+                        value = self.options["general"][raw_value]
+                    else:
+                        raise
+                self.options[sec][item[0]] = value
 
     @property
     def gym_name(self):

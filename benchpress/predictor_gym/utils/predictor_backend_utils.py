@@ -10,8 +10,10 @@
 # copyright notice, and modified files need to carry a notice indicating
 # that they have been altered from the originals.
 import json
+from copy import deepcopy
+from functools import lru_cache
 
-from qiskit.transpiler import CouplingMap
+from qiskit.transpiler import CouplingMap, Target
 
 from benchpress.config import Configuration, POSSIBLE_2Q_GATES
 
@@ -61,12 +63,90 @@ def _predictor_options():
     return Configuration.options["predictor"]
 
 
+def _sanitize_target_for_predictor(target, description):
+    basis_gates = Configuration.options["general"]["basis_gates"]
+    sanitized = Target(
+        description=description,
+        num_qubits=target.num_qubits,
+        dt=getattr(target, "dt", None),
+        granularity=getattr(target, "granularity", 1),
+        min_length=getattr(target, "min_length", 1),
+        pulse_alignment=getattr(target, "pulse_alignment", 1),
+        acquire_alignment=getattr(target, "acquire_alignment", 1),
+        qubit_properties=getattr(target, "qubit_properties", None),
+        concurrent_measurements=getattr(target, "concurrent_measurements", None),
+    )
+
+    missing_basis_gates = []
+    for gate_name in basis_gates:
+        if gate_name not in target.operation_names:
+            missing_basis_gates.append(gate_name)
+            continue
+        sanitized.add_instruction(
+            deepcopy(target.operation_from_name(gate_name)),
+            properties=deepcopy(target[gate_name]),
+            name=gate_name,
+        )
+
+    if missing_basis_gates:
+        raise ValueError(
+            f"Configured basis gates {missing_basis_gates} are not supported by device '{description}'."
+        )
+
+    return sanitized
+
+
 def _device_name_to_backend(device_name):
     if device_name is None:
         return None
+
+    return PredictorBackend(get_predictor_target(device_name))
+
+
+def _is_qiskit_backend_name(device_name):
+    return device_name.startswith("fake_") or device_name.startswith("ibm")
+
+
+def register_qiskit_backend_as_predictor_device(device_name):
+    from mqt.bench.targets import get_available_device_names
+    from mqt.bench.targets.devices import register_device
+
+    if device_name in get_available_device_names():
+        return
+    if not _is_qiskit_backend_name(device_name):
+        raise ValueError(f"{device_name} is not a Qiskit backend name")
+
+    from benchpress.qiskit_gym.utils.qiskit_backend_utils import get_qiskit_bench_backend
+
+    backend = get_qiskit_bench_backend(device_name)
+    target = _sanitize_target_for_predictor(backend.target, device_name)
+
+    @register_device(device_name)
+    def _factory():
+        return deepcopy(target)
+
+
+def get_predictor_target(device_name):
     from mqt.bench.targets import get_device
 
-    return PredictorBackend(get_device(device_name))
+    try:
+        return get_device(device_name)
+    except Exception:
+        if not _is_qiskit_backend_name(device_name):
+            raise
+        register_qiskit_backend_as_predictor_device(device_name)
+        return get_device(device_name)
+
+
+@lru_cache(maxsize=None)
+def _get_rl_predictor(device_name, figure_of_merit, path_training_circuits):
+    from mqt.predictor.rl import Predictor as RL_Predictor
+
+    return RL_Predictor(
+        figure_of_merit=figure_of_merit,
+        device=get_predictor_target(device_name),
+        path_training_circuits=path_training_circuits,
+    )
 
 
 def get_static_predictor_backend():
@@ -77,40 +157,66 @@ def get_static_predictor_backend():
             return _device_name_to_backend(device_name)
         except Exception:
             return None
-
-    backend_name = Configuration.options["general"].get("backend_name")
-    if backend_name is None:
-        return None
-    try:
-        return Configuration.backend()
-    except Exception:
-        return None
+    return None
 
 
 def compile_with_predictor(circuit, benchmark=None):
     """Compile a circuit with Predictor and return a backend wrapper for validation."""
-    from mqt.predictor import qcompile
-
     options = _predictor_options()
+    device_name = options.get("device_name")
+    figure_of_merit = options["figure_of_merit"]
     qcompile_kwargs = dict(options.get("qcompile_kwargs", {}))
+    training_circuits_dir = options.get("training_circuits_dir")
 
-    if benchmark is None:
-        compiled_qc, compilation_info, selected_device = qcompile(
-            circuit,
-            figure_of_merit=options["figure_of_merit"],
-            **qcompile_kwargs,
+    if device_name is not None:
+        from mqt.predictor.rl import rl_compile
+
+        selected_device = get_predictor_target(device_name)
+        predictor_singleton = _get_rl_predictor(
+            device_name,
+            figure_of_merit,
+            training_circuits_dir,
         )
-    else:
 
-        @benchmark
-        def result():
-            return qcompile(
+        if benchmark is None:
+            compiled_qc, compilation_info = rl_compile(
                 circuit,
-                figure_of_merit=options["figure_of_merit"],
+                device=selected_device,
+                figure_of_merit=figure_of_merit,
+                predictor_singleton=predictor_singleton,
+            )
+        else:
+
+            @benchmark
+            def result():
+                return rl_compile(
+                    circuit,
+                    device=selected_device,
+                    figure_of_merit=figure_of_merit,
+                    predictor_singleton=predictor_singleton,
+                )
+
+            compiled_qc, compilation_info = result
+    else:
+        from mqt.predictor import qcompile
+
+        if benchmark is None:
+            compiled_qc, compilation_info, selected_device = qcompile(
+                circuit,
+                figure_of_merit=figure_of_merit,
                 **qcompile_kwargs,
             )
+        else:
 
-        compiled_qc, compilation_info, selected_device = result
+            @benchmark
+            def result():
+                return qcompile(
+                    circuit,
+                    figure_of_merit=figure_of_merit,
+                    **qcompile_kwargs,
+                )
+
+            compiled_qc, compilation_info, selected_device = result
 
     backend = PredictorBackend(selected_device)
 
@@ -122,6 +228,9 @@ def compile_with_predictor(circuit, benchmark=None):
         )
         benchmark.extra_info["predictor_num_qubits"] = backend.num_qubits
         benchmark.extra_info["predictor_basis_gates"] = backend.operation_names
+        benchmark.extra_info["predictor_mode"] = (
+            "fixed-device-rl" if device_name is not None else "device-selection"
+        )
         benchmark.extra_info["predictor_compilation_information"] = json.dumps(
             _json_safe(compilation_info), sort_keys=True
         )

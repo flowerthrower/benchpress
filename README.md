@@ -75,6 +75,19 @@ base environment first, then bootstrap Predictor separately:
 ./install_predictor.sh
 ```
 
+Train the Predictor device-selection model before running `predictor_gym` in
+device-selection mode:
+
+```bash
+uv run python train_predictor.py
+```
+
+The Predictor settings in `default.conf` control the figure of merit and the
+backend name used during training. If `device_name` is set, Benchpress trains
+and benchmarks Predictor against that fixed device using the RL compiler. If
+`device_name = None`, Benchpress will benchmark full Predictor device selection
+plus compilation, which requires a separately trained Predictor ML selector.
+
 ### Using `pip`
 
 If you prefer plain `pip`, install the project plus one of the optional extras:
